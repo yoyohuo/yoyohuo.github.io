@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>间作与套作区别演示</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+            background-color: #f0fdf4; /* Light green bg */
+        }
+        .slider-thumb::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            background: #16a34a;
+            cursor: pointer;
+            border-radius: 50%;
+        }
+        .plant-stem {
+            transition: height 0.1s linear, stroke-width 0.1s linear;
+            transform-origin: bottom center;
+        }
+        .plant-leaf {
+            transition: transform 0.1s linear, opacity 0.1s ease;
+            transform-origin: center bottom;
+        }
+    </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-green-700 text-white p-4 shadow-lg">
+        <div class="max-w-4xl mx-auto flex justify-between items-center">
+            <h1 class="text-xl md:text-2xl font-bold flex items-center gap-2">
+                <i data-lucide="sprout" class="w-6 h-6"></i>
+                间作 vs 套作 交互演示
+            </h1>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow p-4 max-w-4xl mx-auto w-full flex flex-col gap-6">
+        
+        <!-- Controls & Info -->
+        <div class="bg-white rounded-xl shadow-md p-6 transition-all">
+            <div class="flex flex-col md:flex-row justify-between items-center gap-4 mb-6">
+                <!-- Mode Toggles -->
+                <div class="flex bg-gray-100 p-1 rounded-lg">
+                    <button onclick="setMode('inter')" id="btn-inter" class="px-4 py-2 rounded-md text-sm font-bold transition-all bg-white shadow text-green-700">
+                        间作 (Intercropping)
+                    </button>
+                    <button onclick="setMode('relay')" id="btn-relay" class="px-4 py-2 rounded-md text-sm font-bold transition-all text-gray-500 hover:text-gray-700">
+                        套作 (Relay Cropping)
+                    </button>
+                </div>
+
+                <!-- Legend -->
+                <div class="flex gap-4 text-sm">
+                    <div class="flex items-center gap-1">
+                        <div class="w-3 h-3 rounded-full bg-yellow-500"></div>
+                        <span>作物 A (高杆)</span>
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <div class="w-3 h-3 rounded-full bg-green-500"></div>
+                        <span>作物 B (矮杆)</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Description Box -->
+            <div class="bg-blue-50 border-l-4 border-blue-500 p-4 rounded mb-4">
+                <h3 class="font-bold text-blue-800 mb-1" id="info-title">间作模式</h3>
+                <p class="text-sm text-blue-700" id="info-desc">
+                    两种作物在<b>同一生长期内</b>，分行或分带相间种植。它们共同生长的时间很长，主要为了利用空间和光照互补。
+                </p>
+            </div>
+        </div>
+
+        <!-- Visualization Canvas -->
+        <div class="bg-gradient-to-b from-sky-200 to-sky-100 rounded-xl shadow-inner overflow-hidden relative border-4 border-amber-900/20">
+            
+            <!-- Sky Elements -->
+            <div class="absolute top-4 left-4 bg-white/80 px-3 py-1 rounded-full text-sm font-bold text-sky-700 shadow-sm z-10">
+                季节: <span id="season-display">春季播种</span>
+            </div>
+
+            <svg id="farm-canvas" viewBox="0 0 800 400" class="w-full h-auto cursor-crosshair" xmlns="http://www.w3.org/2000/svg">
+                <!-- Ground -->
+                <rect x="0" y="300" width="800" height="100" fill="#5D4037" />
+                <rect x="0" y="300" width="800" height="10" fill="#4E342E" />
+                
+                <!-- Rows Indicators (Lines on ground) -->
+                <line x1="0" y1="320" x2="800" y2="320" stroke="#3E2723" stroke-width="2" opacity="0.3" />
+                <line x1="0" y1="350" x2="800" y2="350" stroke="#3E2723" stroke-width="2" opacity="0.3" />
+                <line x1="0" y1="380" x2="800" y2="380" stroke="#3E2723" stroke-width="2" opacity="0.3" />
+
+                <!-- Crops Container (Group) -->
+                <g id="crops-layer"></g>
+
+                <!-- Sun/Moon Animation Position -->
+                <circle id="sun" cx="50" cy="50" r="30" fill="#FDB813" class="transition-all duration-75" />
+            </svg>
+
+            <!-- Overlay Controls -->
+            <div class="absolute bottom-0 left-0 right-0 bg-black/10 backdrop-blur-sm p-4 flex items-center gap-4 border-t border-white/20">
+                <button onclick="togglePlay()" id="play-btn" class="bg-green-600 hover:bg-green-700 text-white p-2 rounded-full w-10 h-10 flex items-center justify-center transition shadow">
+                    <span class="font-bold text-xl">▶</span>
+                </button>
+                
+                <div class="flex-grow flex flex-col gap-1">
+                    <div class="flex justify-between text-xs font-bold text-white drop-shadow-md">
+                        <span>春 (播种)</span>
+                        <span>夏 (生长)</span>
+                        <span>秋 (收获)</span>
+                    </div>
+                    <input type="range" id="time-slider" min="0" max="100" value="0" 
+                        class="slider-thumb w-full h-2 bg-gray-300/50 rounded-lg appearance-none cursor-pointer">
+                </div>
+
+                <div class="text-white font-mono text-sm font-bold bg-black/30 px-2 py-1 rounded w-16 text-center">
+                    <span id="progress-text">0</span>%
+                </div>
+            </div>
+        </div>
+
+        <!-- New: Timeline Comparison Visualizer -->
+        <div class="bg-white p-6 rounded-xl shadow-md">
+            <h3 class="font-bold text-lg mb-4 border-b pb-2 flex items-center gap-2">
+                <i data-lucide="clock" class="w-5 h-5 text-indigo-600"></i>
+                关键区别：共生期 (Symbiotic Period)
+            </h3>
+            <div class="relative h-32 w-full bg-gray-50 rounded border border-gray-200 p-4">
+                <!-- Labels -->
+                <div class="absolute left-2 top-8 text-xs font-bold text-yellow-700 w-16">作物 A</div>
+                <div class="absolute left-2 top-20 text-xs font-bold text-green-700 w-16">作物 B</div>
+                
+                <!-- Timeline Container -->
+                <div class="absolute left-20 right-4 top-4 bottom-4">
+                    <!-- Background Grid -->
+                    <div class="w-full h-full flex justify-between text-xs text-gray-400 border-b border-gray-200 pb-1">
+                        <span>播种</span>
+                        <span>生长中期</span>
+                        <span>收获</span>
+                    </div>
+
+                    <!-- Bars (Dynamic Widths) -->
+                    <div class="absolute top-6 h-6 bg-yellow-400 rounded shadow-sm flex items-center justify-center text-xs text-yellow-900 font-bold transition-all duration-500" id="bar-a" style="left: 0%; width: 90%;">
+                        生长周期
+                    </div>
+                    <div class="absolute top-16 h-6 bg-green-400 rounded shadow-sm flex items-center justify-center text-xs text-green-900 font-bold transition-all duration-500" id="bar-b" style="left: 0%; width: 90%;">
+                        生长周期
+                    </div>
+
+                    <!-- Overlap Indicator -->
+                    <div class="absolute top-0 bottom-0 border-2 border-dashed border-red-400 bg-red-100/20 transition-all duration-500 flex items-center justify-center" id="overlap-zone">
+                        <span class="bg-white/90 px-2 py-1 rounded text-xs text-red-600 font-bold shadow-sm border border-red-100">共生期</span>
+                    </div>
+                </div>
+            </div>
+            <p class="mt-3 text-sm text-gray-600 italic" id="timeline-desc">
+                间作：两个条形几乎完全重叠，说明两种作物在同一块地上同时生长。
+            </p>
+        </div>
+
+        <!-- Comparison Text Table -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="bg-white p-4 rounded-lg shadow border-l-4 border-yellow-500">
+                <h4 class="font-bold text-lg mb-2">间作 (Intercropping)</h4>
+                <ul class="list-disc list-inside text-sm text-gray-600 space-y-2">
+                    <li><b class="text-yellow-700">核心：</b>空间利用（高矮搭配）。</li>
+                    <li><b class="text-yellow-700">时间：</b>同时播种，同时收获。</li>
+                    <li><b class="text-yellow-700">共生：</b>共生期<b>长</b> (全生育期)。</li>
+                </ul>
+            </div>
+            <div class="bg-white p-4 rounded-lg shadow border-l-4 border-green-500">
+                <h4 class="font-bold text-lg mb-2">套作 (Relay Cropping)</h4>
+                <ul class="list-disc list-inside text-sm text-gray-600 space-y-2">
+                    <li><b class="text-green-700">核心：</b>时间利用（季节互补）。</li>
+                    <li><b class="text-green-700">时间：</b>前季未收，后季已播。</li>
+                    <li><b class="text-green-700">共生：</b>共生期<b>短</b> (仅在交接期)。</li>
+                </ul>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        // --- Global State ---
+        let currentMode = 'inter';
+        let isPlaying = false;
+        let progress = 0;
+        let animationFrame;
+
+        const config = {
+            inter: {
+                cropA: { start: 0, end: 90, name: "玉米" },
+                cropB: { start: 0, end: 85, name: "大豆" },
+                desc: "<b>间作</b>：利用<span class='text-red-600 font-bold'>空间</span>。两种作物同时期生长，利用高矮差异通风透光。",
+                seasonText: ["春播 (同时)", "夏季 (共生)", "秋收 (同时)"],
+                timeline: {
+                    a: { left: '0%', width: '90%' },
+                    b: { left: '0%', width: '85%' },
+                    overlap: { left: '0%', width: '85%' },
+                    desc: "间作：时间轴高度重叠，两种作物长期共存。"
+                }
+            },
+            relay: {
+                cropA: { start: 0, end: 60, name: "小麦/早季" }, 
+                cropB: { start: 40, end: 100, name: "玉米/晚季" }, 
+                desc: "<b>套作</b>：利用<span class='text-red-600 font-bold'>时间</span>。前一季还没收，后一季就种下了。解决生长季节不够的问题。",
+                seasonText: ["春季 (A独长)", "夏初 (短共生)", "夏末 (B独长)"],
+                timeline: {
+                    a: { left: '0%', width: '60%' },
+                    b: { left: '40%', width: '60%' }, // 100-40
+                    overlap: { left: '40%', width: '20%' }, // 60-40
+                    desc: "套作：时间轴呈阶梯状，重叠区域（共生期）很短。"
+                }
+            }
+        };
+
+        // --- DOM Elements ---
+        let slider, farmCanvas, sun, seasonDisplay, progressText, btnInter, btnRelay, playBtn, infoTitle, infoDesc;
+        let barA, barB, overlapZone, timelineDesc;
+
+        function safeUpdateIcons() {
+            if (window.lucide && window.lucide.createIcons) {
+                window.lucide.createIcons();
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            slider = document.getElementById('time-slider');
+            farmCanvas = document.getElementById('crops-layer');
+            sun = document.getElementById('sun');
+            seasonDisplay = document.getElementById('season-display');
+            progressText = document.getElementById('progress-text');
+            btnInter = document.getElementById('btn-inter');
+            btnRelay = document.getElementById('btn-relay');
+            playBtn = document.getElementById('play-btn');
+            infoTitle = document.getElementById('info-title');
+            infoDesc = document.getElementById('info-desc');
+            
+            // Timeline Elements
+            barA = document.getElementById('bar-a');
+            barB = document.getElementById('bar-b');
+            overlapZone = document.getElementById('overlap-zone');
+            timelineDesc = document.getElementById('timeline-desc');
+
+            slider.addEventListener('input', (e) => {
+                pause();
+                progress = parseFloat(e.target.value);
+                updateVisuals();
+            });
+
+            safeUpdateIcons();
+            initFarm();
+        });
+
+        const positions = [];
+        for(let i=0; i<10; i++) {
+            positions.push({
+                x: 50 + i * 75,
+                y: 320 + (i % 2) * 20, 
+                type: (i % 2 === 0) ? 'A' : 'B'
+            });
+        }
+
+        function initFarm() {
+            if (!farmCanvas) return;
+            farmCanvas.innerHTML = '';
+            positions.forEach((pos, index) => {
+                const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+                g.setAttribute("transform", `translate(${pos.x}, ${pos.y})`);
+                g.setAttribute("id", `plant-${index}`);
+                
+                if (pos.type === 'A') {
+                    g.innerHTML = `
+                        <path class="plant-stem" d="M0,0 L0,-1" stroke="#EAB308" stroke-width="4" stroke-linecap="round" />
+                        <ellipse class="plant-leaf leaf-1" cx="-10" cy="-20" rx="10" ry="4" fill="#4ADE80" transform="rotate(-30)" opacity="0" />
+                        <ellipse class="plant-leaf leaf-2" cx="10" cy="-30" rx="10" ry="4" fill="#4ADE80" transform="rotate(30)" opacity="0" />
+                        <circle class="fruit" cx="0" cy="-50" r="0" fill="#F59E0B" />
+                    `;
+                } else {
+                    g.innerHTML = `
+                        <path class="plant-stem" d="M0,0 L0,-1" stroke="#15803d" stroke-width="3" stroke-linecap="round" />
+                        <circle class="plant-leaf leaf-1" cx="-5" cy="-10" r="5" fill="#22c55e" opacity="0" />
+                        <circle class="plant-leaf leaf-2" cx="5" cy="-15" r="5" fill="#22c55e" opacity="0" />
+                        <circle class="plant-leaf leaf-3" cx="0" cy="-25" r="0" fill="#86efac" />
+                    `;
+                }
+                farmCanvas.appendChild(g);
+            });
+            updateVisuals();
+            updateTimeline();
+        }
+
+        function updateTimeline() {
+            if(!barA || !barB) return;
+            const t = config[currentMode].timeline;
+            
+            barA.style.left = t.a.left;
+            barA.style.width = t.a.width;
+            
+            barB.style.left = t.b.left;
+            barB.style.width = t.b.width;
+            
+            overlapZone.style.left = t.overlap.left;
+            overlapZone.style.width = t.overlap.width;
+            
+            timelineDesc.innerText = t.desc;
+        }
+
+        function updateVisuals() {
+            if (!seasonDisplay || !sun) return;
+
+            const settings = config[currentMode];
+            
+            progressText.innerText = Math.round(progress);
+            if(progress < 33) seasonDisplay.innerText = settings.seasonText[0];
+            else if(progress < 66) seasonDisplay.innerText = settings.seasonText[1];
+            else seasonDisplay.innerText = settings.seasonText[2];
+
+            const sunX = (progress / 100) * 700 + 50;
+            const sunY = 50 + Math.sin((progress/100) * Math.PI) * -20; 
+            sun.setAttribute("cx", sunX);
+            sun.setAttribute("cy", sunY);
+
+            positions.forEach((pos, index) => {
+                const cropConfig = (pos.type === 'A') ? settings.cropA : settings.cropB;
+                const plantGroup = document.getElementById(`plant-${index}`);
+                if (!plantGroup) return;
+
+                let growth = 0;
+                
+                if (progress >= cropConfig.start && progress <= cropConfig.end) {
+                    const lifeSpan = cropConfig.end - cropConfig.start;
+                    const age = progress - cropConfig.start;
+                    growth = Math.min(1, age / (lifeSpan * 0.5)); 
+                } else if (progress > cropConfig.end) {
+                    growth = 0; 
+                } else {
+                    growth = 0;
+                }
+
+                const stem = plantGroup.querySelector('.plant-stem');
+                const leaves = plantGroup.querySelectorAll('.plant-leaf');
+                const fruit = plantGroup.querySelector('.fruit') || plantGroup.querySelector('.leaf-3'); 
+
+                if (progress > cropConfig.end && progress > 0) {
+                    stem.setAttribute("d", "M0,0 L0,-5");
+                    stem.setAttribute("stroke", "#927658"); 
+                    leaves.forEach(l => l.setAttribute("opacity", "0"));
+                    if(fruit) fruit.setAttribute("r", "0");
+                } else if (growth > 0) {
+                    const maxStemHeight = (pos.type === 'A') ? 80 : 40;
+                    const currentHeight = growth * maxStemHeight;
+                    
+                    stem.setAttribute("d", `M0,0 L0,-${currentHeight}`);
+                    stem.setAttribute("stroke", (pos.type === 'A') ? "#EAB308" : "#15803d");
+
+                    const leafScale = Math.min(1, Math.max(0, (growth - 0.2) * 2));
+                    leaves.forEach(leaf => {
+                        leaf.setAttribute("opacity", leafScale);
+                        leaf.setAttribute("transform", `translate(0, -${currentHeight * 0.8}) scale(${leafScale})`);
+                    });
+
+                    if (growth > 0.8) {
+                         const fruitSize = (pos.type === 'A') ? 8 : 4;
+                         const fruitScale = (growth - 0.8) * 5; 
+                         if(fruit) {
+                             fruit.setAttribute("r", fruitSize * fruitScale);
+                             fruit.setAttribute("transform", `translate(0, -${currentHeight})`);
+                         }
+                    } else {
+                        if(fruit) fruit.setAttribute("r", "0");
+                    }
+
+                } else {
+                    stem.setAttribute("d", "M0,0 L0,0");
+                    leaves.forEach(l => l.setAttribute("opacity", "0"));
+                    if(fruit) fruit.setAttribute("r", "0");
+                }
+            });
+        }
+
+        function setMode(mode) {
+            currentMode = mode;
+            if (!btnInter || !btnRelay) return; 
+
+            if(mode === 'inter') {
+                btnInter.className = "px-4 py-2 rounded-md text-sm font-bold transition-all bg-white shadow text-green-700 border border-green-200";
+                btnRelay.className = "px-4 py-2 rounded-md text-sm font-bold transition-all text-gray-500 hover:text-gray-700";
+                infoTitle.innerText = "间作 (Intercropping)";
+                infoTitle.className = "font-bold text-blue-800 mb-1";
+                infoDesc.parentNode.className = "bg-blue-50 border-l-4 border-blue-500 p-4 rounded mb-4";
+            } else {
+                btnRelay.className = "px-4 py-2 rounded-md text-sm font-bold transition-all bg-white shadow text-green-700 border border-green-200";
+                btnInter.className = "px-4 py-2 rounded-md text-sm font-bold transition-all text-gray-500 hover:text-gray-700";
+                infoTitle.innerText = "套作 (Relay Cropping)";
+                infoTitle.className = "font-bold text-orange-800 mb-1";
+                infoDesc.parentNode.className = "bg-orange-50 border-l-4 border-orange-500 p-4 rounded mb-4";
+            }
+            
+            infoDesc.innerHTML = config[mode].desc;
+            
+            pause();
+            progress = 0;
+            if (slider) slider.value = 0;
+            updateVisuals();
+            updateTimeline();
+        }
+
+        function togglePlay() {
+            if(isPlaying) {
+                pause();
+            } else {
+                play();
+            }
+        }
+
+        function play() {
+            if (!playBtn) return;
+            isPlaying = true;
+            
+            if (window.lucide) {
+                playBtn.innerHTML = `<i data-lucide="pause" class="w-5 h-5 ml-1"></i>`;
+                safeUpdateIcons();
+            } else {
+                playBtn.innerHTML = "||";
+            }
+
+            if(progress >= 100) progress = 0;
+
+            const loop = () => {
+                if(!isPlaying) return;
+                progress += 0.5; 
+                if(progress > 100) {
+                    progress = 100;
+                    pause();
+                }
+                if(slider) slider.value = progress;
+                updateVisuals();
+                animationFrame = requestAnimationFrame(loop);
+            };
+            loop();
+        }
+
+        function pause() {
+            if (!playBtn) return;
+            isPlaying = false;
+            
+            if (window.lucide) {
+                playBtn.innerHTML = `<i data-lucide="play" class="w-5 h-5 ml-1"></i>`;
+                safeUpdateIcons();
+            } else {
+                playBtn.innerHTML = "▶";
+            }
+            cancelAnimationFrame(animationFrame);
+        }
+
+    </script>
+</body>
+</html>
